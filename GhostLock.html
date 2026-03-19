@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GhostLock — Призрачное шифрование</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --bg: #f8f9fa;
+            --card-bg: #ffffff;
+            --text: #202124;
+            --input-border: #dadce0;
+            --primary: #6200ee;
+            --result-bg: #f1f3f4;
+            --error: #d93025;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #121212;
+                --card-bg: #1e1e1e;
+                --text: #e8eaed;
+                --input-border: #3c4043;
+                --primary: #bb86fc;
+                --result-bg: #2d2e31;
+            }
+        }
+
+        body { 
+            font-family: 'Segoe UI', Roboto, sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            min-height: 100vh; background: var(--bg); margin: 0; color: var(--text);
+            transition: all 0.3s ease;
+        }
+
+        .card { 
+            background: var(--card-bg); padding: 2.5rem; border-radius: 24px; 
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3); width: 100%; max-width: 420px; text-align: center;
+            border: 1px solid var(--input-border);
+        }
+
+        .logo { font-size: 3rem; margin-bottom: 0.5rem; display: block; filter: drop-shadow(0 0 8px var(--primary)); }
+        h1 { font-size: 2rem; margin: 0 0 1.5rem 0; font-weight: 800; color: var(--primary); letter-spacing: -1px; }
+
+        .input-group { position: relative; margin-bottom: 1.2rem; text-align: left; }
+        
+        input { 
+            width: 100%; padding: 14px 44px 14px 14px; 
+            border: 2px solid var(--input-border); border-radius: 12px; 
+            box-sizing: border-box; font-size: 1rem;
+            background: var(--card-bg); color: var(--text);
+            transition: all 0.2s ease;
+        }
+
+        input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(187, 134, 252, 0.2); }
+        input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .toggle-pass { 
+            position: absolute; right: 14px; top: 50%; transform: translateY(-50%); 
+            cursor: pointer; background: none; border: none; font-size: 1.2rem; color: var(--text); opacity: 0.6;
+        }
+
+        button.main-btn { 
+            width: 100%; padding: 14px; background: var(--primary); 
+            color: white; border: none; border-radius: 12px; 
+            cursor: pointer; font-size: 1rem; font-weight: bold; margin-top: 10px;
+            transition: all 0.2s;
+        }
+
+        button.main-btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+        button.main-btn:active:not(:disabled) { transform: translateY(1px); }
+        button.main-btn:disabled { background: #666; cursor: not-allowed; opacity: 0.7; }
+
+        #result-container { 
+            margin-top: 1.5rem; display: none; background: var(--result-bg); 
+            padding: 1.5rem; border-radius: 16px; border: 1px solid var(--input-border);
+            animation: slideUp 0.4s ease-out;
+        }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Центрирование и стилизация QR */
+        #qrcode { 
+            display: inline-flex; 
+            justify-content: center; 
+            margin: 15px auto; 
+            padding: 15px; 
+            background: white; /* Фон для QR всегда белый для лучшего сканирования */
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        #result-link { word-break: break-all; font-size: 0.75rem; color: var(--primary); margin-bottom: 15px; display: block; font-family: 'Courier New', monospace; opacity: 0.8; }
+        
+        .actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+        .secondary-btn { background: var(--card-bg); border: 2px solid var(--primary); color: var(--primary); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: bold; transition: 0.2s; }
+        .secondary-btn:hover { background: var(--primary); color: white; }
+
+        .hidden { display: none; }
+        p { font-size: 0.95rem; line-height: 1.5; opacity: 0.9; }
+        .timer-msg { color: var(--error); font-weight: bold; margin-top: 10px; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <span class="logo">👻</span>
+    <h1>GhostLock</h1>
+
+    <div id="create-section">
+        <div class="input-group">
+            <input type="url" id="url-input" placeholder="Введите секретный URL">
+        </div>
+        <div class="input-group">
+            <input type="password" id="pass-input" placeholder="Ключ призрака (пароль)">
+            <button class="toggle-pass" onclick="toggleView('pass-input')">👁️</button>
+        </div>
+        <button class="main-btn" onclick="handleCreate()">Запереть в GhostLock</button>
+        
+        <div id="result-container">
+            <div id="qrcode"></div>
+            <span id="result-link"></span>
+            <div class="actions">
+                <button class="secondary-btn" onclick="copyResult()">Копировать</button>
+                <button class="secondary-btn" onclick="downloadQR()">Скачать QR</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="unlock-section" class="hidden">
+        <p>Ссылка заперта.<br>Введите ключ, чтобы проявить её.</p>
+        <div class="input-group">
+            <input type="password" id="unlock-pass" placeholder="Введите ключ">
+            <button class="toggle-pass" onclick="toggleView('unlock-pass')">👁️</button>
+        </div>
+        <button class="main-btn" id="unlock-btn" onclick="handleUnlock()">Проявить</button>
+        <div id="cooldown-msg" class="timer-msg hidden"></div>
+    </div>
+</div>
+
+<script>
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    let attempts = 0;
+
+    const bufToBase64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+    const base64ToBuf = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+    function toggleView(id) {
+        const el = document.getElementById(id);
+        el.type = el.type === "password" ? "text" : "password";
+    }
+
+    function copyResult() {
+        navigator.clipboard.writeText(document.getElementById('result-link').innerText);
+        alert("Ссылка скопирована!");
+    }
+
+    function downloadQR() {
+        const img = document.querySelector('#qrcode img');
+        if (!img) return;
+        const link = document.createElement('a');
+        link.href = img.src;
+        link.download = 'ghostlock-qr.png';
+        link.click();
+    }
+
+    async function deriveKey(password, salt) {
+        const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+        return crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+            baseKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+        );
+    }
+
+    async function handleCreate() {
+        const url = document.getElementById('url-input').value;
+        const pass = document.getElementById('pass-input').value;
+        if(!url || !pass) return alert("Заполните поля");
+
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveKey(pass, salt);
+        const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(url));
+
+        const data = { s: bufToBase64(salt), i: bufToBase64(iv), c: bufToBase64(encrypted) };
+        const finalUrl = window.location.origin + window.location.pathname + '#' + btoa(JSON.stringify(data));
+
+        document.getElementById('result-link').innerText = finalUrl;
+        document.getElementById('result-container').style.display = 'block';
+
+        // Генерация качественного QR
+        const qrDiv = document.getElementById("qrcode");
+        qrDiv.innerHTML = "";
+        new QRCode(qrDiv, { 
+            text: finalUrl, 
+            width: 256, 
+            height: 256, 
+            colorDark : "#000000",
+            correctLevel : QRCode.CorrectLevel.L // Меньше плотность точек - выше читаемость
+        });
+    }
+
+    async function handleUnlock() {
+        const btn = document.getElementById('unlock-btn');
+        const input = document.getElementById('unlock-pass');
+        const msg = document.getElementById('cooldown-msg');
+        const pass = input.value;
+        const hash = window.location.hash.substring(1);
+
+        if(!pass) return;
+
+        try {
+            const data = JSON.parse(atob(hash));
+            const key = await deriveKey(pass, base64ToBuf(data.s));
+            const decrypted = await crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBuf(data.i) }, key, base64ToBuf(data.c));
+            window.location.replace(dec.decode(decrypted));
+        } catch (e) {
+            attempts++;
+            const delay = Math.min(Math.pow(2, attempts) * 1000, 30000); 
+            btn.disabled = true;
+            input.disabled = true;
+            msg.classList.remove('hidden');
+            
+            let timeLeft = delay / 1000;
+            const timer = setInterval(() => {
+                msg.innerText = `Ошибка! Повтор через ${Math.ceil(timeLeft)} сек.`;
+                timeLeft -= 1;
+                if (timeLeft <= 0) {
+                    clearInterval(timer);
+                    btn.disabled = false;
+                    input.disabled = false;
+                    msg.classList.add('hidden');
+                }
+            }, 1000);
+        }
+    }
+
+    window.onload = () => {
+        if (window.location.hash) {
+            document.getElementById('create-section').classList.add('hidden');
+            document.getElementById('unlock-section').classList.remove('hidden');
+        }
+    };
+</script>
+</body>
+</html>
